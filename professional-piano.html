@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>88 Keys Piano</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+ background:#101522;
+ color:white;
+ font-family:Arial;
+ text-align:center;
+ padding:20px;
+ margin:0;
+}
+
+h1{color:#70d6ff}
+
+.controls{
+ margin:20px;
+}
+
+button{
+ background:#168aad;
+ color:white;
+ border:0;
+ padding:12px 18px;
+ margin:5px;
+ border-radius:7px;
+ cursor:pointer;
+}
+
+.status{
+ color:#70d6ff;
+ margin:15px;
+}
+
+.piano-box{
+ width:100%;
+ overflow-x:auto;
+ direction:ltr;
+ background:#080d17;
+ padding:15px 10px;
+ border-radius:10px;
+}
+
+.piano{
+ position:relative;
+ height:250px;
+ width:2808px;
+ margin:auto;
+ direction:ltr;
+}
+
+.white{
+ position:absolute;
+ top:0;
+ height:240px;
+ width:54px;
+ background:white;
+ border:1px solid #222;
+ border-radius:0 0 6px 6px;
+ color:#111;
+ display:flex;
+ align-items:end;
+ justify-content:center;
+ padding-bottom:12px;
+ cursor:pointer;
+ user-select:none;
+ z-index:1;
+}
+
+.black{
+ position:absolute;
+ top:0;
+ height:150px;
+ width:34px;
+ background:#171717;
+ border:1px solid #555;
+ border-radius:0 0 5px 5px;
+ color:white;
+ display:flex;
+ align-items:end;
+ justify-content:center;
+ padding-bottom:10px;
+ cursor:pointer;
+ user-select:none;
+ z-index:3;
+}
+
+.white.active{background:#70d6ff}
+.black.active{background:#0086aa}
+
+</style>
+</head>
+
+<body>
+
+<h1>🎹 Professional Piano</h1>
+
+<p>88 مفتاحاً - من A0 إلى C8</p>
+
+<div class="controls">
+<button onclick="enableAudio()">🔊 تشغيل الصوت</button>
+<button onclick="stopAll()">إيقاف الصوت</button>
+<button onclick="toggleSustain()" id="sustain">Sustain OFF</button>
+</div>
+
+<div class="status" id="status">
+البيانو جاهز - اضغط على أي مفتاح
+</div>
+
+<div class="piano-box">
+<div class="piano" id="piano"></div>
+</div>
+
+<script>
+
+const piano=document.getElementById("piano");
+
+const names=[
+"C","C#","D","D#","E","F",
+"F#","G","G#","A","A#","B"
+];
+
+const whiteNotes=[0,2,4,5,7,9,11];
+
+const keys=new Map();
+const active=new Map();
+const sustained=new Set();
+
+let audio=null;
+let sustain=false;
+let whiteCount=0;
+
+function noteName(midi){
+ return names[midi%12]+
+ (Math.floor(midi/12)-1);
+}
+
+// إنشاء مفاتيح البيانو أولاً دون انتظار الصوت
+
+for(let midi=21;midi<=108;midi++){
+
+ const pc=midi%12;
+ const isWhite=whiteNotes.includes(pc);
+
+ const key=document.createElement("div");
+
+ key.className=isWhite?"white":"black";
+ key.textContent=noteName(midi);
+
+ if(isWhite){
+
+  key.style.left=(whiteCount*54)+"px";
+  whiteCount++;
+
+ }else{
+
+  key.style.left=(whiteCount*54-17)+"px";
+
+ }
+
+ key.dataset.midi=midi;
+
+ piano.appendChild(key);
+ keys.set(midi,key);
+
+ key.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  key.setPointerCapture(e.pointerId);
+  play(midi);
+ });
+
+ key.addEventListener("pointerup",()=>release(midi));
+
+ key.addEventListener("pointercancel",()=>release(midi));
+
+}
+
+piano.style.width=(whiteCount*54)+"px";
+
+// Audio
+
+function enableAudio(){
+
+ if(!audio){
+  audio=new AudioContext();
+ }
+
+ if(audio.state==="suspended"){
+  audio.resume();
+ }
+
+ document.getElementById("status").textContent=
+ "الصوت يعمل - استمتع بالعزف 🎵";
+}
+
+function frequency(midi){
+ return 440*Math.pow(2,(midi-69)/12);
+}
+
+function play(midi){
+
+ enableAudio();
+
+ if(active.has(midi))return;
+
+ const osc=audio.createOscillator();
+ const gain=audio.createGain();
+
+ osc.type="triangle";
+ osc.frequency.value=frequency(midi);
+
+ gain.gain.setValueAtTime(0,audio.currentTime);
+ gain.gain.linearRampToValueAtTime(
+  0.18,audio.currentTime+0.02
+ );
+
+ osc.connect(gain);
+ gain.connect(audio.destination);
+ osc.start();
+
+ active.set(midi,{osc,gain});
+
+ keys.get(midi).classList.add("active");
+
+ document.getElementById("status").textContent=
+ "♪ "+noteName(midi);
+}
+
+function release(midi){
+
+ const voice=active.get(midi);
+ if(!voice)return;
+
+ active.delete(midi);
+
+ keys.get(midi).classList.remove("active");
+
+ if(sustain){
+  sustained.add(midi);
+  return;
+ }
+
+ stopVoice(voice);
+}
+
+function stopVoice(voice){
+
+ voice.gain.gain.cancelScheduledValues(audio.currentTime);
+
+ voice.gain.gain.setTargetAtTime(
+  0,audio.currentTime,0.08
+ );
+
+ voice.osc.stop(audio.currentTime+0.4);
+}
+
+function toggleSustain(){
+
+ sustain=!sustain;
+
+ document.getElementById("sustain").textContent=
+ sustain?"Sustain ON":"Sustain OFF";
+
+ if(!sustain){
+
+  for(const midi of sustained){
+
+   const voice=voices.get(midi);
+   if(voice)stopVoice(voice);
+
+  }
+
+  sustained.clear();
+ }
+}
+
+// Sustain voice tracking
+const voices=new Map();
+
+// Keyboard mapping
+
+const keyboard="awsedftgyhujkolp";
+
+const keyMap=new Map();
+
+keyboard.split("").forEach((key,index)=>{
+ keyMap.set(key,60+index);
+});
+
+document.addEventListener("keydown",e=>{
+
+ if(e.repeat)return;
+
+ const midi=keyMap.get(e.key.toLowerCase());
+
+ if(midi!==undefined)play(midi);
+
+});
+
+document.addEventListener("keyup",e=>{
+
+ const midi=keyMap.get(e.key.toLowerCase());
+
+ if(midi!==undefined)release(midi);
+
+});
+
+function stopAll(){
+
+ for(const [midi,voice] of active){
+
+  stopVoice(voice);
+  keys.get(midi).classList.remove("active");
+
+ }
+
+ active.clear();
+
+ for(const midi of sustained){
+  const voice=voices.get(midi);
+  if(voice)stopVoice(voice);
+ }
+
+ sustained.clear();
+ voices.clear();
+}
+
+</script>
+
+</body>
+</html>

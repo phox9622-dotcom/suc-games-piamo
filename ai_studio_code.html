@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سكرابل بالعربي — لعبة الكلمات المتقاطعة</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #0b1220;
+    --border: rgba(255,255,255,0.12);
+    --tile: #f6e3ba;
+    --tile-border: #c9a66b;
+    --tile-text: #2a1805;
+    --accent: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: 'Tahoma', 'Segoe UI', Arial, sans-serif;
+    background: radial-gradient(circle at top, #1b2845 0%, #0b1120 100%);
+    color: #f8fafc;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+  }
+  header {
+    width: 100%; max-width: 1120px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    padding: 10px 16px; border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { font-size: 22px; color: #fbbf24; }
+  .brand span { font-size: 12px; color: #94a3b8; }
+  .top-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  select, button {
+    font-family: inherit; border-radius: 8px; border: 1px solid var(--border);
+    padding: 7px 12px; font-size: 13px; font-weight: bold; cursor: pointer;
+    transition: transform .1s, background .15s;
+  }
+  select { background: #0f172a; color: #f8fafc; }
+  button { background: #334155; color: #fff; }
+  button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(180deg, #f59e0b, #d97706); color: #111827; border: none; }
+  .btn-success { background: linear-gradient(180deg, #22c55e, #16a34a); color: #fff; border: none; }
+  .btn-danger  { background: linear-gradient(180deg, #ef4444, #dc2626); color: #fff; border: none; }
+
+  .main {
+    width: 100%; max-width: 1120px;
+    display: grid; grid-template-columns: auto 300px; gap: 16px; align-items: start;
+  }
+  @media (max-width: 960px) {
+    .main { grid-template-columns: 1fr; justify-items: center; }
+  }
+
+  /* Board */
+  .board-wrap {
+    background: #14261c; padding: 10px; border-radius: 14px;
+    border: 3px solid #2b4c39; box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(15, 36px);
+    grid-template-rows: repeat(15, 36px);
+    gap: 2px;
+    direction: rtl; /* العمود 0 يمين -> العمود 14 يسار، مناسب للكتابة العربية */
+    background: #0d1a13;
+    padding: 4px;
+    border-radius: 8px;
+  }
+  @media (max-width: 620px) {
+    .board { grid-template-columns: repeat(15, 22px); grid-template-rows: repeat(15, 22px); gap: 1px; }
+  }
+
+  .cell {
+    position: relative;
+    background: #1e422e;
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 9px; font-weight: bold; text-align: center; line-height: 1.1;
+    color: rgba(255,255,255,0.85);
+    cursor: pointer;
+    transition: box-shadow .12s;
+  }
+  .cell:hover { box-shadow: inset 0 0 0 2px rgba(251,191,36,0.7); }
+  .cell.tw { background: #b91c1c; }
+  .cell.dw { background: #db2777; }
+  .cell.tl { background: #1d4ed8; }
+  .cell.dl { background: #0284c7; }
+  .cell.st { background: #d97706; font-size: 16px; }
+  .cell.drag-over { box-shadow: inset 0 0 0 2px #fde047; }
+
+  /* Tiles */
+  .tile {
+    width: 100%; height: 100%;
+    background: linear-gradient(145deg, #faeccb, #e8c98a);
+    border: 1px solid var(--tile-border);
+    box-shadow: 0 3px 0 #9f7940, inset 0 1px 0 rgba(255,255,255,0.7);
+    border-radius: 5px;
+    color: var(--tile-text);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    font-size: 19px; font-weight: 800;
+    cursor: grab;
+  }
+  @media (max-width: 620px) { .tile { font-size: 13px; } }
+  .tile.new-turn {
+    box-shadow: 0 0 0 2px #fde047, 0 3px 0 #9f7940;
+    background: linear-gradient(145deg, #fff4d6, #f5d487);
+  }
+  .tile.blank-tile { color: #b91c1c; }
+  .tile .pts {
+    position: absolute; bottom: 1px; left: 3px;
+    font-size: 9px; font-weight: bold; color: #5c3a10;
+  }
+  @media (max-width: 620px) { .tile .pts { font-size: 7px; left: 2px; } }
+
+  /* Rack */
+  .rack-area {
+    width: 100%; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .rack {
+    display: flex; gap: 8px; justify-content: center; align-items: center;
+    min-height: 52px; padding: 6px 12px;
+    background: linear-gradient(180deg, #5c3a1e, #3f2612);
+    border: 2px solid #7c522d; border-radius: 10px;
+    box-shadow: inset 0 4px 10px rgba(0,0,0,0.45);
+  }
+  .rack-slot {
+    width: 44px; height: 44px; border-radius: 6px;
+    background: rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center;
+  }
+  .rack-slot .tile.selected {
+    transform: translateY(-6px);
+    box-shadow: 0 0 0 3px #38bdf8, 0 6px 0 #9f7940;
+  }
+  .rack-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+  /* Sidebar */
+  .sidebar { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px 14px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+  }
+  .card h3 { font-size: 14px; color: #fbbf24; margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .scores { display: flex; gap: 10px; }
+  .pbox {
+    flex: 1; background: var(--panel2); border: 2px solid transparent;
+    border-radius: 10px; padding: 10px; text-align: center; transition: .2s;
+  }
+  .pbox.active { border-color: #fbbf24; background: rgba(245,158,11,0.12); }
+  .pbox .pname { font-size: 13px; color: #cbd5e1; margin-bottom: 4px; }
+  .pbox .pscore { font-size: 28px; font-weight: 900; color: #fff; }
+  .status-bar {
+    font-size: 13px; line-height: 1.6; color: #e2e8f0;
+    background: var(--panel2); padding: 10px; border-radius: 8px; min-height: 54px;
+  }
+  .preview-box {
+    margin-top: 8px; padding: 8px; border-radius: 8px; font-size: 13px; text-align: center;
+    background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3); color: #7dd3fc;
+  }
+  .preview-box.bad { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.35); color: #fca5a5; }
+  .log {
+    max-height: 210px; overflow-y: auto; font-size: 12px; line-height: 1.75; color: #cbd5e1;
+  }
+  .log div { border-bottom: 1px dashed rgba(255,255,255,0.08); padding: 3px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+  .leg { padding: 3px 7px; border-radius: 4px; color: #fff; font-weight: bold; }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+    display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .hidden { display: none !important; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; max-width: 420px; width: 100%; text-align: center;
+  }
+  .modal h3 { margin-bottom: 12px; color: #fbbf24; }
+  .letters-grid {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px;
+  }
+  .letters-grid button { padding: 8px 0; font-size: 17px; background: var(--tile); color: var(--tile-text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div>
+      <h1>سكرابل بالعربي</h1>
+      <span>تكوين الكلمات المتقاطعة على رقعة 15×15</span>
+    </div>
+  </div>
+  <div class="top-controls">
+    <select id="modeSel" title="نمط اللعب">
+      <option value="ai">ضد الكمبيوتر</option>
+      <option value="pvp">لاعبان (نفس الجهاز)</option>
+    </select>
+    <select id="dictSel" title="التحقق من الكلمات">
+      <option value="flex">تحقق مرن (كل الكلمات العربية)</option>
+      <option value="strict">تحقق صارم (القاموس المدمج)</option>
+    </select>
+    <button id="muteBtn">🔊 الصوت</button>
+    <button class="btn-primary" id="newGameBtn">لعبة جديدة</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="board-wrap">
+    <div id="board" class="board"></div>
+
+    <div class="rack-area">
+      <div id="rack" class="rack"></div>
+      <div class="rack-actions">
+        <button class="btn-success" id="playBtn">✔ تثبيت الكلمة</button>
+        <button id="recallBtn">↩ إرجاع القطع</button>
+        <button id="shuffleBtn">🔀 خلط</button>
+        <button id="swapBtn">🔄 تبديل</button>
+        <button class="btn-danger" id="passBtn">⏭ تمرير الدور</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="card">
+      <h3>النتيجة الحالية</h3>
+      <div class="scores">
+        <div class="pbox active" id="p0Box">
+          <div class="pname" id="p0Name">اللاعب 1</div>
+          <div class="pscore" id="p0Score">0</div>
+        </div>
+        <div class="pbox" id="p1Box">
+          <div class="pname" id="p1Name">الكمبيوتر</div>
+          <div class="pscore" id="p1Score">0</div>
+        </div>
+      </div>
+      <div style="text-align:center;font-size:12px;color:#94a3b8;margin-top:8px;">
+        القطع المتبقية في الكيس: <b id="bagCount" style="color:#fbbf24">100</b>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>حالة الدور</h3>
+      <div class="status-bar" id="statusMsg">اضغط على حرف من الحامل ثم اضغط على مربع في الرقعة (أو اسحبه). ابدأ من النجمة ★ في المنتصف!</div>
+      <div class="preview-box hidden" id="previewBox"></div>
+    </div>
+
+    <div class="card">
+      <h3>دليل المربعات</h3>
+      <div class="legend">
+        <span class="leg" style="background:#b91c1c">ك×3: كلمة ×3</span>
+        <span class="leg" style="background:#db2777">ك×2: كلمة ×2</span>
+        <span class="leg" style="background:#1d4ed8">ح×3: حرف ×3</span>
+        <span class="leg" style="background:#0284c7">ح×2: حرف ×2</span>
+        <span class="leg" style="background:#d97706">★ البداية (ك×2)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>سجل الكلمات</h3>
+      <div class="log" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Blank / Joker Modal -->
+<div class="modal-bg hidden" id="blankModal">
+  <div class="modal">
+    <h3>اختر حرفاً للجوكر (★)</h3>
+    <div class="letters-grid" id="blankGrid"></div>
+  </div>
+</div>
+
+<!-- Swap Modal -->
+<div class="modal-bg hidden" id="swapModal">
+  <div class="modal">
+    <h3>اختر الحروف التي تريد تبديلها من الكيس</h3>
+    <div id="swapRack" class="rack" style="margin:12px 0;"></div>
+    <div style="display:flex;gap:8px;justify-content:center;">
+      <button class="btn-primary" id="confirmSwapBtn">تأكيد التبديل</button>
+      <button id="cancelSwapBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ==================== 1. القاموس والتوزيع العربي ==================== */
+const RAW_WORDS = `
+اب اخ ام يد فم دم سن خد كتف كف قدم عين اذن انف رأس شعر قلب روح عقل فكر نفس جسد
+باب بيت دار سقف جدار غرفة شقة قصر خيمة كوخ شارع طريق ميدان جسر نفق حديقة سوق متجر
+ماء بحر نهر مطر ثلج برد سحاب سماء شمس قمر نجم ليل نهار صبح ظهر عصر مغرب فجر وقت زمن
+يوم شهر سنة عمر حياة موت سلام امل حلم حب ود فرح حزن خوف غضب صبر صدق عدل حق خير شر
+علم عمل فن ادب شعر نثر قصة كتاب درس قلم ورق لوح حبر سطر حرف كلمة لغة صوت لون ضوء
+نور نار ظل حر دفء ريح موج رمل صخر جبل تل واد سهل ارض كوكب عالم وطن بلد مدينة قرية
+شجر ورد زهر نبت عشب غصن ورق ثمر تمر تين عنب موز تفاح رمان ليمون بصل ثوم فول قمح رز
+خبز لبن جبن زبد عسل سكر ملح زيت خل لحم سمك بيض دجاج شاي قهوة عصير حساء طبق كوب
+اسد نمر ذئب ثعلب فهد ديك بطة وزة حمام غراب صقر نسر عصفور طير قط كلب حصان جمل حمار
+خروف ماعز بقرة ثور غزال ارنب فأر قرد فيل زرافة تمساح ضفدع نحلة نملة ذبابة فراشة دودة
+ذهب فضة حديد نحاس خشب زجاج طين حجر جلد صوف حرير قطن خيط ابرة مقص سكين ملعقة شوكة
+ساعة نظارة مفتاح قفل حبل دلو سلة صندوق كيس حقيبة سرير وسادة غطاء ستارة سجادة مرآة
+طاولة كرسي مكتب خزانة رف مصباح مروحة ثلاجة فرن هاتف تلفاز حاسوب سيارة حافلة قطار سفينة
+طائرة دراجة مركب قارب شراع عجلة محرك وقود سائق رحلة سفر تذكرة خريطة بوصلة علم راية
+ملك امير وزير جندي قائد بطل طبيب معلم مهندس تاجر عامل فلاح صياد كاتب شاعر رسام مغني
+ولد بنت طفل شاب رجل امرأة شيخ ابنة زوج زوجة جار صديق رفيق ضيف عدو خصم فريق نادي
+اسم رقم عدد جمع طرح ضرب قسمة نصف ربع ثلث كامل جزء كل بعض اول اخر وسط يمين يسار
+فوق تحت امام خلف داخل خارج بين حول عند منذ حتى لكن نعم لا بل قد لم لن ان لو كي
+احمر ازرق اخضر اصفر اسود ابيض رمادي بني وردي كبير صغير طويل قصير عريض ضيق ثقيل خفيف
+جديد قديم جميل قبيح نظيف وسخ سريع بطيء قوي ضعيف غني فقير سهل صعب حار بارد حلو مر
+كتب قرأ فهم حفظ سمع نظر رأى تكلم سأل اجاب قال حكى روى مشى جرى قفز سبح طار زحف
+لعب فاز خسر تعب نام قام جلس وقف دخل خرج فتح اغلق دفع سحب حمل وضع اخذ اعطى باع اشترى
+صنع بنى هدم زرع حصد قطع ربط غسل مسح طبخ اكل شرب ذاق شم لمس ضحك بكى ابتسم غنى رقص
+وصل سافر عاد ذهب اتى بقي رحل بدأ انتهى نجح فشل جرب حاول بحث وجد فقد نسي تذكر عرف
+مصر نيل هرم سينا اسوان قاهرة نوبة شام قدس يمن عمان عدن مكة طائف جدة رياض قطر دبي بحرين
+كويت عراق دجلة فرات تونس مغرب جزائر ليبيا سودان لبنان بيروت دمشق حلب بغداد صنعاء
+طاولة لعبة قاشوط رقعة نقطة فوز هدف جولة دور تحدي ذكاء ذاكرة سرعة مهارة خطة شبكة مربع
+`;
+
+const DICT = new Set(
+  RAW_WORDS.trim().split(/\s+/).map(w => w.trim()).filter(w => w.length >= 2)
+);
+// إضافة أشكال شائعة بالهمزة والتاء المربوطة للقاموس
+const EXTRA_WORDS = [
+  'أب','أخ','أم','أذن','أنف','أمل','أدب','أرض','أسد','أرنب','أحمر','أزرق','أخضر','أصفر','أسود','أبيض',
+  'أول','آخر','أمام','أكل','أخذ','أعطى','أغلق','أجاب','أتى','أين','أحد','ألف','أمر','أمن','أثر','أفق',
+  'إبرة','إسم','إلى','إن','إذا','إلا','إنسان','إسلام','إيمان','إشارة','إدارة','إجازة',
+  'غرفة','شقة','خيمة','حديقة','سماء','حياة','لغة','مدينة','قرية','شجرة','زهرة','ثمرة','نحلة','نملة',
+  'ذبابة','فراشة','دودة','بقرة','زرافة','بطة','وزة','ساعة','نظارة','حقيبة','وسادة','ستارة','سجادة',
+  'طاولة','خزانة','مروحة','ثلاجة','سيارة','حافلة','سفينة','طائرة','دراجة','عجلة','رحلة','تذكرة',
+  'خريطة','بوصلة','راية','ابنة','زوجة','امرأة','قصة','مقلة','لعبة','رقعة','نقطة','جولة','خطة','شبكة',
+  'كلمة','نجمة','ورقة','سلة','شوكة','ملعقة','قهوة','فكرة','عشرة','مئة','سنة','مرة','نظرة','بسمة'
+];
+EXTRA_WORDS.forEach(w => DICT.add(w));
+
+// توزيع الحروف العربية (100 قطعة شاملة قطعتي جوكر)
+const TILE_DIST = [
+  ['ا',9,1], ['ل',5,1], ['م',4,1], ['ن',4,1], ['ي',5,1], ['و',4,1], ['ه',3,1], ['ة',3,2],
+  ['ب',4,2], ['ت',4,2], ['ر',4,2], ['س',3,2], ['د',3,2], ['أ',3,2], ['ع',3,3], ['ف',3,3],
+  ['ق',3,3], ['ك',3,3], ['ح',3,3], ['ج',2,4], ['ش',2,4], ['ص',2,4], ['ز',2,4], ['خ',2,4],
+  ['ى',2,4], ['ط',2,5], ['ض',2,5], ['ذ',2,5], ['ث',2,5], ['غ',2,6], ['ظ',1,8], ['ؤ',1,8],
+  ['ئ',1,8], ['إ',1,4], ['★',2,0]
+];
+
+const BLANK_CHOICES = 'ابتثجحخدذرزسشصضطظعغفقكلمنهويأإآةىؤئ'.split('');
+
+/* ==================== 2. تخطيط الرقعة ==================== */
+const BONUS = Array.from({length:15}, () => Array(15).fill(''));
+const TW = [[0,0],[0,7],[0,14],[7,0],[7,14],[14,0],[14,7],[14,14]];
+const DW = [[1,1],[2,2],[3,3],[4,4],[1,13],[2,12],[3,11],[4,10],[13,1],[12,2],[11,3],[10,4],[13,13],[12,12],[11,11],[10,10]];
+const TL = [[1,5],[1,9],[5,1],[5,5],[5,9],[5,13],[9,1],[9,5],[9,9],[9,13],[13,5],[13,9]];
+const DL = [[0,3],[0,11],[2,6],[2,8],[3,0],[3,7],[3,14],[6,2],[6,6],[6,8],[6,12],[7,3],[7,11],
+            [8,2],[8,6],[8,8],[8,12],[11,0],[11,7],[11,14],[12,6],[12,8],[14,3],[14,11]];
+TW.forEach(([r,c]) => BONUS[r][c] = 'TW');
+DW.forEach(([r,c]) => BONUS[r][c] = 'DW');
+TL.forEach(([r,c]) => BONUS[r][c] = 'TL');
+DL.forEach(([r,c]) => BONUS[r][c] = 'DL');
+BONUS[7][7] = 'ST';
+
+const BONUS_LABEL = { TW:'ك×3', DW:'ك×2', TL:'ح×3', DL:'ح×2', ST:'★' };
+
+/* ==================== 3. الصوت ==================== */
+let AC = null, muted = false;
+function tone(freq, dur=0.08, type='sine', vol=0.15){
+  if (muted) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + dur);
+  } catch(e){}
+}
+
+/* ==================== 4. حالة اللعبة ==================== */
+let bag = [];
+let board = [];
+let players = [];
+let turn = 0; // 0 or 1
+let placements = []; // {r, c, letter, pts, isBlank, rackIndex}
+let selectedRackIdx = null;
+let dragRackIdx = null;
+let consecutivePasses = 0;
+let gameOver = false;
+let pendingBlankPos = null;
+let swapSelection = new Set();
+
+const $ = id => document.getElementById(id);
+const el = {
+  board: $('board'), rack: $('rack'), bagCount: $('bagCount'),
+  p0Box: $('p0Box'), p1Box: $('p1Box'), p0Name: $('p0Name'), p1Name: $('p1Name'),
+  p0Score: $('p0Score'), p1Score: $('p1Score'), status: $('statusMsg'),
+  preview: $('previewBox'), log: $('logBox'), mode: $('modeSel'), dict: $('dictSel'),
+  blankModal: $('blankModal'), blankGrid: $('blankGrid'),
+  swapModal: $('swapModal'), swapRack: $('swapRack'),
+  playBtn: $('playBtn'), recallBtn: $('recallBtn'), shuffleBtn: $('shuffleBtn'),
+  swapBtn: $('swapBtn'), passBtn: $('passBtn')
+};
+
+function makeBag(){
+  const b = [];
+  for (const [ch, cnt, pts] of TILE_DIST){
+    for (let i = 0; i < cnt; i++) b.push({ letter: ch, pts, isBlank: ch === '★' });
+  }
+  for (let i = b.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+}
+
+function drawTiles(rack, n){
+  while (rack.length < n && bag.length > 0) rack.push(bag.pop());
+}
+
+function initGame(){
+  bag = makeBag();
+  board = Array.from({length:15}, () => Array(15).fill(null));
+  const isAI = el.mode.value === 'ai';
+  players = [
+    { name: isAI ? 'أنت' : 'اللاعب 1', score: 0, rack: [], isAI: false },
+    { name: isAI ? 'الكمبيوتر' : 'اللاعب 2', score: 0, rack: [], isAI }
+  ];
+  drawTiles(players[0].rack, 7);
+  drawTiles(players[1].rack, 7);
+  turn = 0;
+  placements = [];
+  selectedRackIdx = null;
+  consecutivePasses = 0;
+  gameOver = false;
+  el.log.innerHTML = '';
+  el.p0Name.textContent = players[0].name;
+  el.p1Name.textContent = players[1].name;
+  setStatus('اضغط على حرف من الحامل ثم على مربع في الرقعة (أو اسحبه). البداية من ★ في المنتصف!');
+  renderAll();
+}
+
+function setStatus(msg){ el.status.textContent = msg; }
+function addLog(msg){
+  const d = document.createElement('div');
+  d.textContent = msg;
+  el.log.prepend(d);
+}
+
+/* ==================== 5. التحقق وحساب النقاط ==================== */
+function boardEmpty(){
+  for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++) if (board[r][c]) return false;
+  return true;
+}
+
+function evaluateMove(cand, checkDict){
+  if (!cand.length) return { ok:false, reason:'ضع حرفاً واحداً على الأقل على الرقعة.' };
+
+  // تأكد من عدم وجود تكرار في نفس المربع أو مربع مشغول
+  const map = new Map();
+  for (const p of cand){
+    if (board[p.r][p.c]) return { ok:false, reason:'المربع مشغول بالفعل.' };
+    const key = p.r + ',' + p.c;
+    if (map.has(key)) return { ok:false, reason:'لا يمكن وضع حرفين في نفس المربع.' };
+    map.set(key, p);
+  }
+
+  const getCell = (r, c) => {
+    if (r < 0 || r >= 15 || c < 0 || c >= 15) return null;
+    if (board[r][c]) return { ...board[r][c], isNew: false };
+    const np = map.get(r + ',' + c);
+    return np ? { ...np, isNew: true } : null;
+  };
+
+  const empty = boardEmpty();
+  if (empty){
+    if (!map.has('7,7')) return { ok:false, reason:'أول كلمة يجب أن تمر بنجمة المنتصف ★.' };
+    if (cand.length < 2) return { ok:false, reason:'أول كلمة يجب أن تتكون من حرفين على الأقل.' };
+  }
+
+  const sameR = cand.every(p => p.r === cand[0].r);
+  const sameC = cand.every(p => p.c === cand[0].c);
+  if (!sameR && !sameC) return { ok:false, reason:'يجب وضع الحروف في صف واحد أو عمود واحد.' };
+
+  // التحقق من الاتصال وعدم وجود فراغات بين الحروف الجديدة
+  if (cand.length > 1){
+    if (sameR){
+      const r = cand[0].r;
+      const minC = Math.min(...cand.map(p => p.c));
+      const maxC = Math.max(...cand.map(p => p.c));
+      for (let c = minC; c <= maxC; c++){
+        if (!getCell(r, c)) return { ok:false, reason:'لا تترك فراغاً بين حروف الكلمة.' };
+      }
+    } else {
+      const c = cand[0].c;
+      const minR = Math.min(...cand.map(p => p.r));
+      const maxR = Math.max(...cand.map(p => p.r));
+      for (let r = minR; r <= maxR; r++){
+        if (!getCell(r, c)) return { ok:false, reason:'لا تترك فراغاً بين حروف الكلمة.' };
+      }
+    }
+  }
+
+  // يجب أن تتصل الكلمة بحرف موجود مسبقاً (ما لم تكن النقلة الأولى)
+  if (!empty){
+    let touched = false;
+    for (const p of cand){
+      for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const rr = p.r + dr, cc = p.c + dc;
+        if (rr>=0 && rr<15 && cc>=0 && cc<15 && board[rr][cc]){ touched = true; break; }
+      }
+      if (touched) break;
+    }
+    if (!touched) return { ok:false, reason:'يجب أن تتصل الكلمة الجديدة بحرف موجود على الرقعة.' };
+  }
+
+  // استخراج جميع الكلمات المتكونة (أفقياً ورأسياً)
+  const words = [];
+  const seen = new Set();
+
+  function extract(r, c, dr, dc, tag){
+    let sr = r, sc = c;
+    while (getCell(sr - dr, sc - dc)){ sr -= dr; sc -= dc; }
+    const key = tag + ':' + sr + ',' + sc;
+    if (seen.has(key)) return;
+    const cells = [];
+    let rr = sr, cc = sc;
+    while (true){
+      const cell = getCell(rr, cc);
+      if (!cell) break;
+      cells.push({ r:rr, c:cc, ...cell });
+      rr += dr; cc += dc;
+    }
+    if (cells.length >= 2){
+      seen.add(key);
+      const text = cells.map(x => x.letter).join('');
+      words.push({ text, cells });
+    }
+  }
+
+  for (const p of cand){
+    extract(p.r, p.c, 0, 1, 'H');
+    extract(p.r, p.c, 1, 0, 'V');
+  }
+
+  if (!words.length) return { ok:false, reason:'يجب تكوين كلمة من حرفين على الأقل.' };
+
+  if (checkDict){
+    for (const w of words){
+      if (!DICT.has(w.text)){
+        return { ok:false, reason:`الكلمة «${w.text}» غير موجودة في القاموس (يمكنك التبديل للوضع المرن من الأعلى).` };
+      }
+    }
+  }
+
+  // حساب النقاط
+  let total = 0;
+  for (const w of words){
+    let sum = 0, mult = 1;
+    for (const cell of w.cells){
+      let p = cell.isBlank ? 0 : cell.pts;
+      if (cell.isNew){
+        const b = BONUS[cell.r][cell.c];
+        if (b === 'DL') p *= 2;
+        else if (b === 'TL') p *= 3;
+        else if (b === 'DW' || b === 'ST') mult *= 2;
+        else if (b === 'TW') mult *= 3;
+      }
+      sum += p;
+    }
+    total += sum * mult;
+  }
+  if (cand.length === 7) total += 50; // مكافأة استخدام كل القطع
+
+  return { ok:true, words, score:total };
+}
+
+/* ==================== 6. الرسم والتفاعل ==================== */
+function renderBoard(){
+  el.board.innerHTML = '';
+  const placedMap = new Map(placements.map(p => [p.r+','+p.c, p]));
+
+  for (let r = 0; r < 15; r++){
+    for (let c = 0; c < 15; c++){
+      const cell = document.createElement('div');
+      const b = BONUS[r][c];
+      cell.className = 'cell' + (b ? ' ' + b.toLowerCase() : '');
+      cell.dataset.r = r; cell.dataset.c = c;
+
+      const fixed = board[r][c];
+      const temp = placedMap.get(r+','+c);
+      const tileData = fixed || temp;
+
+      if (tileData){
+        const t = document.createElement('div');
+        t.className = 'tile' + (temp ? ' new-turn' : '') + (tileData.isBlank ? ' blank-tile' : '');
+        t.textContent = tileData.letter;
+        const pts = document.createElement('span');
+        pts.className = 'pts';
+        pts.textContent = tileData.isBlank ? '0' : tileData.pts;
+        t.appendChild(pts);
+        cell.appendChild(t);
+      } else if (b){
+        cell.textContent = BONUS_LABEL[b];
+      }
+
+      // النقر على المربع
+      cell.onclick = () => onCellClick(r, c);
+      // دعم السحب والإفلات
+      cell.ondragover = e => { if (!fixed && !temp){ e.preventDefault(); cell.classList.add('drag-over'); } };
+      cell.ondragleave = () => cell.classList.remove('drag-over');
+      cell.ondrop = e => {
+        e.preventDefault(); cell.classList.remove('drag-over');
+        if (dragRackIdx !== null){
+          selectedRackIdx = dragRackIdx;
+          dragRackIdx = null;
+          onCellClick(r, c);
+        }
+      };
+
+      el.board.appendChild(cell);
+    }
+  }
+}
+
+function renderRack(){
+  el.rack.innerHTML = '';
+  const cur = players[turn];
+  const usedIndices = new Set(placements.map(p => p.rackIndex));
+
+  for (let i = 0; i < 7; i++){
+    const slot = document.createElement('div');
+    slot.className = 'rack-slot';
+    if (i < cur.rack.length && !usedIndices.has(i) && !cur.isAI){
+      const td = cur.rack[i];
+      const t = document.createElement('div');
+      t.className = 'tile' + (selectedRackIdx === i ? ' selected' : '') + (td.isBlank ? ' blank-tile' : '');
+      t.textContent = td.letter;
+      t.draggable = true;
+      const pts = document.createElement('span');
+      pts.className = 'pts'; pts.textContent = td.pts;
+      t.appendChild(pts);
+
+      t.onclick = () => {
+        if (gameOver || cur.isAI) return;
+        selectedRackIdx = (selectedRackIdx === i) ? null : i;
+        tone(420, 0.05);
+        renderRack();
+      };
+      t.ondragstart = () => { dragRackIdx = i; };
+      slot.appendChild(t);
+    }
+    el.rack.appendChild(slot);
+  }
+}
+
+function renderSidebar(){
+  el.p0Score.textContent = players[0].score;
+  el.p1Score.textContent = players[1].score;
+  el.p0Box.classList.toggle('active', turn === 0 && !gameOver);
+  el.p1Box.classList.toggle('active', turn === 1 && !gameOver);
+  el.bagCount.textContent = bag.length;
+
+  const isHuman = !gameOver && !players[turn].isAI;
+  el.playBtn.disabled = !isHuman || placements.length === 0;
+  el.recallBtn.disabled = !isHuman || placements.length === 0;
+  el.shuffleBtn.disabled = !isHuman;
+  el.swapBtn.disabled = !isHuman || bag.length === 0 || placements.length > 0;
+  el.passBtn.disabled = !isHuman;
+
+  if (placements.length > 0 && isHuman){
+    const res = evaluateMove(placements, el.dict.value === 'strict');
+    el.preview.classList.remove('hidden');
+    if (res.ok){
+      el.preview.classList.remove('bad');
+      const names = res.words.map(w => `«${w.text}»`).join(' + ');
+      el.preview.textContent = `${names}  ⇐  +${res.score} نقطة`;
+    } else {
+      el.preview.classList.add('bad');
+      el.preview.textContent = res.reason;
+    }
+  } else {
+    el.preview.classList.add('hidden');
+  }
+}
+
+function renderAll(){
+  renderBoard();
+  renderRack();
+  renderSidebar();
+}
+
+/* ==================== 7. أحداث اللعب ==================== */
+function onCellClick(r, c){
+  if (gameOver || players[turn].isAI) return;
+  const existingIdx = placements.findIndex(p => p.r === r && p.c === c);
+  if (existingIdx !== -1){
+    placements.splice(existingIdx, 1);
+    tone(320, 0.05);
+    renderAll();
+    return;
+  }
+  if (board[r][c] || selectedRackIdx === null) return;
+
+  const tile = players[turn].rack[selectedRackIdx];
+  if (tile.isBlank){
+    pendingBlankPos = { r, c, rackIndex: selectedRackIdx };
+    selectedRackIdx = null;
+    el.blankModal.classList.remove('hidden');
+    return;
+  }
+  placements.push({ r, c, letter: tile.letter, pts: tile.pts, isBlank: false, rackIndex: selectedRackIdx });
+  selectedRackIdx = null;
+  tone(520, 0.06);
+  renderAll();
+}
+
+// تهيئة أزرار اختيار حرف الجوكر
+BLANK_CHOICES.forEach(ch => {
+  const b = document.createElement('button');
+  b.textContent = ch;
+  b.onclick = () => {
+    if (!pendingBlankPos) return;
+    placements.push({
+      r: pendingBlankPos.r, c: pendingBlankPos.c,
+      letter: ch, pts: 0, isBlank: true, rackIndex: pendingBlankPos.rackIndex
+    });
+    pendingBlankPos = null;
+    el.blankModal.classList.add('hidden');
+    tone(580, 0.08);
+    renderAll();
+  };
+  el.blankGrid.appendChild(b);
+});
+
+function recallTiles(){
+  placements = [];
+  selectedRackIdx = null;
+  renderAll();
+}
+
+function shuffleRack(){
+  if (placements.length > 0) recallTiles();
+  const r = players[turn].rack;
+  for (let i = r.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  renderRack();
+}
+
+function commitMove(){
+  const strict = el.dict.value === 'strict';
+  const res = evaluateMove(placements, strict);
+  if (!res.ok){
+    tone(180, 0.16, 'sawtooth');
+    setStatus(res.reason);
+    return;
+  }
+  // حفظ الكلمات الجديدة في القاموس للجلسة (إذا كان الوضع مرناً)
+  res.words.forEach(w => DICT.add(w.text));
+
+  applyMove(players[turn], placements, res);
+}
+
+function applyMove(player, moveList, res){
+  // تثبيت الحروف على الرقعة
+  const used = new Set(moveList.map(m => m.rackIndex));
+  for (const m of moveList){
+    board[m.r][m.c] = { letter: m.letter, pts: m.pts, isBlank: m.isBlank };
+  }
+  player.rack = player.rack.filter((_, idx) => !used.has(idx));
+  drawTiles(player.rack, 7);
+  player.score += res.score;
+
+  const wStr = res.words.map(w => w.text).join('، ');
+  addLog(`${player.name}: «${wStr}» (+${res.score})`);
+  setStatus(`${player.name} كوّن: «${wStr}» وحصل على +${res.score} نقطة!`);
+  tone(660, 0.12, 'triangle');
+  setTimeout(() => tone(880, 0.15, 'triangle'), 90);
+
+  placements = [];
+  selectedRackIdx = null;
+  consecutivePasses = 0;
+
+  if (player.rack.length === 0 && bag.length === 0){
+    endGame(player);
+    return;
+  }
+  nextTurn();
+}
+
+function passTurn(){
+  recallTiles();
+  consecutivePasses++;
+  addLog(`${players[turn].name}: مرّر الدور`);
+  setStatus(`${players[turn].name} مرّر دوره.`);
+  if (consecutivePasses >= 4){
+    endGame(null);
+    return;
+  }
+  nextTurn();
+}
+
+function nextTurn(){
+  turn = 1 - turn;
+  renderAll();
+  if (!gameOver && players[turn].isAI){
+    setStatus('الكمبيوتر يفكر في كلمة...');
+    setTimeout(aiPlay, 550);
+  } else if (!gameOver){
+    setStatus(`دور ${players[turn].name} — كوّن كلمة على الرقعة.`);
+  }
+}
+
+function endGame(finisher){
+  gameOver = true;
+  // خصم النقاط المتبقية وإضافتها لمن أنهى أولاً
+  let bonus = 0;
+  players.forEach(p => {
+    const rem = p.rack.reduce((s, t) => s + t.pts, 0);
+    p.score = Math.max(0, p.score - rem);
+    bonus += rem;
+  });
+  if (finisher) finisher.score += bonus;
+
+  renderAll();
+  const [p0, p1] = players;
+  let msg = 'انتهت اللعبة! ';
+  if (p0.score > p1.score) msg += `🏆 الفائز: ${p0.name} (${p0.score} مقابل ${p1.score})`;
+  else if (p1.score > p0.score) msg += `🏆 الفائز: ${p1.name} (${p1.score} مقابل ${p0.score})`;
+  else msg += `🤝 تعادل (${p0.score} - ${p1.score})!`;
+  setStatus(msg);
+  addLog(msg);
+}
+
+/* ==================== 8. ذكاء الكمبيوتر (AI) ==================== */
+function aiPlay(){
+  const ai = players[turn];
+  const empty = boardEmpty();
+  let bestMove = null, bestScore = -1;
+
+  // تحويل حامل الكمبيوتر لعدّاد حروف
+  const rackCount = new Map();
+  let blanks = [];
+  ai.rack.forEach((t, idx) => {
+    if (t.isBlank) blanks.push(idx);
+    else {
+      if (!rackCount.has(t.letter)) rackCount.set(t.letter, []);
+      rackCount.get(t.letter).push(idx);
+    }
+  });
+
+  function tryPlaceWord(word, sr, sc, dr, dc){
+    const er = sr + dr * (word.length - 1), ec = sc + dc * (word.length - 1);
+    if (sr < 0 || sc < 0 || er >= 15 || ec >= 15) return;
+    // التأكد من عدم وجود حرف ملاصق قبل البداية أو بعد النهاية
+    const br = sr - dr, bc = sc - dc;
+    if (br >= 0 && bc >= 0 && board[br][bc]) return;
+    const ar = er + dr, ac = ec + dc;
+    if (ar < 15 && ac < 15 && board[ar][ac]) return;
+
+    const cand = [];
+    const usedLocal = new Set();
+
+    for (let i = 0; i < word.length; i++){
+      const r = sr + dr * i, c = sc + dc * i;
+      const ch = word[i];
+      if (board[r][c]){
+        if (board[r][c].letter !== ch) return;
+      } else {
+        const list = rackCount.get(ch) || [];
+        let picked = list.find(idx => !usedLocal.has(idx));
+        let isBlank = false;
+        if (picked === undefined){
+          picked = blanks.find(idx => !usedLocal.has(idx));
+          if (picked === undefined) return;
+          isBlank = true;
+        }
+        usedLocal.add(picked);
+        cand.push({
+          r, c, letter: ch,
+          pts: isBlank ? 0 : ai.rack[picked].pts,
+          isBlank, rackIndex: picked
+        });
+      }
+    }
+    if (!cand.length) return;
+    const res = evaluateMove(cand, true);
+    if (res.ok && res.score > bestScore){
+      bestScore = res.score;
+      bestMove = { cand, res };
+    }
+  }
+
+  if (empty){
+    for (const w of DICT){
+      if (w.length > 7) continue;
+      const sc = 7 - Math.floor(w.length / 2);
+      tryPlaceWord(w, 7, sc, 0, 1);
+    }
+  } else {
+    const anchors = [];
+    for (let r = 0; r < 15; r++) for (let c = 0; c < 15; c++){
+      if (board[r][c]) anchors.push({ r, c, ch: board[r][c].letter });
+    }
+    for (const w of DICT){
+      for (const anc of anchors){
+        for (let k = 0; k < w.length; k++){
+          if (w[k] === anc.ch){
+            tryPlaceWord(w, anc.r, anc.c - k, 0, 1);
+            tryPlaceWord(w, anc.r - k, anc.c, 1, 0);
+          }
+        }
+      }
+    }
+  }
+
+  if (bestMove){
+    applyMove(ai, bestMove.cand, bestMove.res);
+  } else if (bag.length >= 2 && ai.rack.length > 0){
+    // تبديل حروف الكمبيوتر إذا لم يجد كلمة
+    const swapN = Math.min(3, bag.length, ai.rack.length);
+    const returned = ai.rack.splice(0, swapN);
+    drawTiles(ai.rack, 7);
+    bag.unshift(...returned);
+    consecutivePasses++;
+    addLog(`${ai.name}: بدّل ${swapN} قطع`);
+    setStatus(`${ai.name} لم يجد كلمة فبدّل ${swapN} قطع.`);
+    nextTurn();
+  } else {
+    passTurn();
+  }
+}
+
+/* ==================== 9. تبديل القطع والأزرار ==================== */
+function openSwap(){
+  if (bag.length === 0 || placements.length > 0) return;
+  swapSelection.clear();
+  el.swapRack.innerHTML = '';
+  players[turn].rack.forEach((td, i) => {
+    const slot = document.createElement('div'); slot.className = 'rack-slot';
+    const t = document.createElement('div');
+    t.className = 'tile' + (td.isBlank ? ' blank-tile' : '');
+    t.textContent = td.letter;
+    const pts = document.createElement('span'); pts.className = 'pts'; pts.textContent = td.pts;
+    t.appendChild(pts);
+    t.onclick = () => {
+      if (swapSelection.has(i)){ swapSelection.delete(i); t.classList.remove('selected'); }
+      else { swapSelection.add(i); t.classList.add('selected'); }
+    };
+    slot.appendChild(t);
+    el.swapRack.appendChild(slot);
+  });
+  el.swapModal.classList.remove('hidden');
+}
+
+$('confirmSwapBtn').onclick = () => {
+  if (swapSelection.size === 0 || swapSelection.size > bag.length){
+    el.swapModal.classList.add('hidden');
+    return;
+  }
+  const p = players[turn];
+  const ret = [];
+  p.rack = p.rack.filter((t, i) => {
+    if (swapSelection.has(i)){ ret.push(t); return false; }
+    return true;
+  });
+  drawTiles(p.rack, 7);
+  bag.unshift(...ret);
+  for (let i = bag.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  el.swapModal.classList.add('hidden');
+  addLog(`${p.name}: بدّل ${ret.length} قطع`);
+  consecutivePasses++;
+  nextTurn();
+};
+$('cancelSwapBtn').onclick = () => el.swapModal.classList.add('hidden');
+
+el.playBtn.onclick = commitMove;
+el.recallBtn.onclick = recallTiles;
+el.shuffleBtn.onclick = shuffleRack;
+el.swapBtn.onclick = openSwap;
+el.passBtn.onclick = passTurn;
+$('newGameBtn').onclick = initGame;
+el.mode.onchange = initGame;
+el.dict.onchange = renderSidebar;
+$('muteBtn').onclick = () => {
+  muted = !muted;
+  $('muteBtn').textContent = muted ? '🔇 صامت' : '🔊 الصوت';
+};
+
+initGame();
+</script>
+</body>
+</html>

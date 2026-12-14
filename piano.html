@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Piano</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101522;color:white;
+ font-family:Arial;text-align:center;padding:30px 15px
+}
+h1{color:#70d6ff}
+p{color:#bbb}
+.piano{
+ display:flex;justify-content:center;
+ position:relative;margin:70px auto;
+ direction:ltr;width:max-content;
+ max-width:100%;overflow:visible
+}
+.white{
+ width:65px;height:260px;background:#fff;
+ border:1px solid #222;border-radius:0 0 7px 7px;
+ color:#111;display:flex;align-items:end;
+ justify-content:center;padding-bottom:15px;
+ cursor:pointer;position:relative;z-index:1;
+ font-weight:bold
+}
+.black{
+ width:40px;height:160px;background:#171717;
+ border:1px solid #555;border-radius:0 0 6px 6px;
+ position:absolute;z-index:2;top:0;
+ color:white;display:flex;align-items:end;
+ justify-content:center;padding-bottom:12px;
+ cursor:pointer;font-size:13px
+}
+.white.active{background:#70d6ff}
+.black.active{background:#0077a8}
+.controls{margin:30px}
+button{
+ padding:12px 25px;border:0;border-radius:8px;
+ background:#168aad;color:white;cursor:pointer;
+ font-size:16px
+}
+#note{font-size:22px;color:#70d6ff}
+</style>
+</head>
+<body>
+
+<h1>🎹 Virtual Piano</h1>
+<p>اعزف باستخدام لوحة المفاتيح أو الماوس</p>
+<p>المفاتيح البيضاء: A S D F G H J K L</p>
+<p>المفاتيح السوداء: W E T Y U O P</p>
+
+<div class="controls">
+<button onclick="startAudio()">تشغيل الصوت 🔊</button>
+</div>
+
+<div id="note">جاهز للعزف</div>
+<div class="piano" id="piano"></div>
+
+<script>
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+const piano = document.getElementById("piano");
+
+const keys = [
+["C4","A",261.63,"white"],
+["C#4","W",277.18,"black"],
+["D4","S",293.66,"white"],
+["D#4","E",311.13,"black"],
+["E4","D",329.63,"white"],
+["F4","F",349.23,"white"],
+["F#4","T",369.99,"black"],
+["G4","G",392.00,"white"],
+["G#4","Y",415.30,"black"],
+["A4","H",440.00,"white"],
+["A#4","U",466.16,"black"],
+["B4","J",493.88,"white"],
+["C5","K",523.25,"white"],
+["C#5","O",554.37,"black"],
+["D5","L",587.33,"white"],
+["D#5","P",622.25,"black"]
+];
+
+const active = new Map();
+const elements = new Map();
+
+let whiteIndex=0;
+
+keys.forEach((k)=>{
+ const [name,letter,freq,type]=k;
+ const el=document.createElement("div");
+ el.className=type;
+ el.textContent=letter;
+
+ if(type==="white"){
+   el.style.position="relative";
+   piano.appendChild(el);
+   whiteIndex++;
+ }else{
+   el.style.left=(whiteIndex*65-20)+"px";
+   piano.appendChild(el);
+ }
+
+ elements.set(letter.toLowerCase(),el);
+
+ el.addEventListener("pointerdown",e=>{
+   e.preventDefault();
+   startNote(letter.toLowerCase(),freq);
+ });
+ el.addEventListener("pointerup",()=>stopNote(letter.toLowerCase()));
+ el.addEventListener("pointerleave",e=>{
+   if(e.buttons)stopNote(letter.toLowerCase());
+ });
+});
+
+function startAudio(){
+ if(audio.state==="suspended")audio.resume();
+}
+
+function startNote(key,freq){
+ if(active.has(key))return;
+ startAudio();
+
+ const osc=audio.createOscillator();
+ const gain=audio.createGain();
+
+ osc.type="triangle";
+ osc.frequency.value=freq;
+
+ gain.gain.setValueAtTime(0,audio.currentTime);
+ gain.gain.linearRampToValueAtTime(.20,audio.currentTime+.015);
+
+ osc.connect(gain);
+ gain.connect(audio.destination);
+ osc.start();
+
+ active.set(key,{osc,gain});
+
+ elements.get(key)?.classList.add("active");
+ document.getElementById("note").textContent="♪ "+key.toUpperCase();
+}
+
+function stopNote(key){
+ const obj=active.get(key);
+ if(!obj)return;
+
+ obj.gain.gain.cancelScheduledValues(audio.currentTime);
+ obj.gain.gain.setTargetAtTime(0,audio.currentTime,.07);
+ obj.osc.stop(audio.currentTime+.3);
+
+ active.delete(key);
+ elements.get(key)?.classList.remove("active");
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.repeat)return;
+ const key=e.key.toLowerCase();
+ const item=keys.find(k=>k[1].toLowerCase()===key);
+ if(item)startNote(key,item[2]);
+});
+
+document.addEventListener("keyup",e=>{
+ stopNote(e.key.toLowerCase());
+});
+
+window.addEventListener("blur",()=>{
+ [...active.keys()].forEach(stopNote);
+});
+</script>
+</body>
+</html>
