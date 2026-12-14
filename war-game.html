@@ -1,0 +1,393 @@
+```html
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FPS War Game</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#111;overflow:hidden;font-family:Arial}
+canvas{display:block;width:100vw;height:100vh}
+#hud{
+position:fixed;top:15px;left:15px;color:white;
+font-size:19px;line-height:1.8;
+background:#0009;padding:12px;border-radius:10px
+}
+#help{
+position:fixed;bottom:15px;left:50%;
+transform:translateX(-50%);
+color:white;background:#000b;padding:12px;
+border-radius:10px;text-align:center
+}
+#start{
+position:fixed;inset:0;background:#000d;
+display:flex;justify-content:center;align-items:center;
+flex-direction:column;color:white;gap:20px
+}
+button{
+padding:15px 35px;font-size:22px;
+background:#c62828;color:white;border:0;
+border-radius:10px;cursor:pointer
+}
+#crosshair{
+position:fixed;left:50%;top:50%;
+color:white;font-size:30px;
+transform:translate(-50%,-50%);
+pointer-events:none
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+❤️ الصحة: <span id="health">100</span><br>
+🔫 الذخيرة: <span id="ammo">12</span><br>
+🎯 النقاط: <span id="score">0</span><br>
+👾 الأعداء: <span id="enemies">0</span>
+</div>
+
+<div id="crosshair">+</div>
+
+<div id="help">
+W A S D للحركة | الفأرة للتصويب | Click إطلاق النار | R إعادة التلقيم
+</div>
+
+<div id="start">
+<h1>⚔️ WAR ZONE</h1>
+<h2>مهمة القضاء على الأعداء</h2>
+<button onclick="startGame()">ابدأ المعركة</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let W,H;
+function resize(){
+W=canvas.width=innerWidth;
+H=canvas.height=innerHeight;
+}
+resize();
+window.onresize=resize;
+
+let player={
+x:0,y:0,
+health:100,
+ammo:12,
+score:0,
+angle:0
+};
+
+let enemies=[];
+let bullets=[];
+let keys={};
+let running=false;
+let firing=false;
+let reloading=false;
+let lastShot=0;
+let spawnTimer=0;
+let flash=0;
+
+const hud={
+health:document.getElementById("health"),
+ammo:document.getElementById("ammo"),
+score:document.getElementById("score"),
+enemies:document.getElementById("enemies")
+};
+
+function startGame(){
+document.getElementById("start").style.display="none";
+player.health=100;
+player.ammo=12;
+player.score=0;
+player.x=0;
+player.y=0;
+enemies=[];
+bullets=[];
+running=true;
+document.body.requestPointerLock?.();
+}
+
+document.addEventListener("keydown",e=>{
+keys[e.key.toLowerCase()]=true;
+if(e.key.toLowerCase()==="r")reload();
+});
+
+document.addEventListener("keyup",e=>{
+keys[e.key.toLowerCase()]=false;
+});
+
+document.addEventListener("mousemove",e=>{
+if(document.pointerLockElement===document.body){
+player.angle+=e.movementX*0.003;
+}
+});
+
+document.addEventListener("mousedown",()=>{
+if(running){
+shoot();
+}
+});
+
+function reload(){
+if(reloading||player.ammo===12)return;
+reloading=true;
+setTimeout(()=>{
+player.ammo=12;
+reloading=false;
+},1200);
+}
+
+function shoot(){
+if(!running||reloading)return;
+if(player.ammo<=0){
+reload();
+return;
+}
+
+let now=Date.now();
+if(now-lastShot<250)return;
+lastShot=now;
+
+player.ammo--;
+flash=5;
+
+// البحث عن أقرب عدو في اتجاه التصويب
+let target=null;
+let best=0.13;
+
+for(let e of enemies){
+let dx=e.x-player.x;
+let dy=e.y-player.y;
+let distance=Math.hypot(dx,dy);
+let angle=Math.atan2(dy,dx)-player.angle;
+
+angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+
+if(Math.abs(angle)<best&&distance<20){
+best=Math.abs(angle);
+target=e;
+}
+}
+
+if(target){
+target.health-=1;
+if(target.health<=0){
+enemies=enemies.filter(e=>e!==target);
+player.score+=10;
+}
+}
+}
+
+function spawnEnemy(){
+let angle=Math.random()*Math.PI*2;
+let distance=12+Math.random()*8;
+
+enemies.push({
+x:player.x+Math.cos(angle)*distance,
+y:player.y+Math.sin(angle)*distance,
+health:2,
+size:1
+});
+}
+
+function update(){
+if(!running)return;
+
+let speed=0.09;
+let dx=0,dy=0;
+
+if(keys["w"]){
+dx+=Math.cos(player.angle)*speed;
+dy+=Math.sin(player.angle)*speed;
+}
+if(keys["s"]){
+dx-=Math.cos(player.angle)*speed;
+dy-=Math.sin(player.angle)*speed;
+}
+if(keys["a"]){
+dx+=Math.cos(player.angle-Math.PI/2)*speed;
+dy+=Math.sin(player.angle-Math.PI/2)*speed;
+}
+if(keys["d"]){
+dx+=Math.cos(player.angle+Math.PI/2)*speed;
+dy+=Math.sin(player.angle+Math.PI/2)*speed;
+}
+
+player.x+=dx;
+player.y+=dy;
+
+spawnTimer++;
+if(spawnTimer>100){
+spawnEnemy();
+spawnTimer=0;
+}
+
+for(let e of enemies){
+let angle=Math.atan2(player.y-e.y,player.x-e.x);
+e.x+=Math.cos(angle)*0.018;
+e.y+=Math.sin(angle)*0.018;
+
+let distance=Math.hypot(player.x-e.x,player.y-e.y);
+
+if(distance<1){
+player.health-=0.12;
+}
+}
+
+if(flash>0)flash--;
+
+if(player.health<=0){
+player.health=0;
+gameOver();
+}
+
+hud.health.textContent=Math.floor(player.health);
+hud.ammo.textContent=player.ammo;
+hud.score.textContent=player.score;
+hud.enemies.textContent=enemies.length;
+}
+
+function gameOver(){
+running=false;
+document.exitPointerLock?.();
+
+document.getElementById("start").style.display="flex";
+document.querySelector("#start h1").textContent="انتهت المعركة!";
+document.querySelector("#start h2").textContent=
+"نتيجتك: "+player.score+" نقطة";
+document.querySelector("#start button").textContent="العب مرة أخرى";
+}
+
+function draw(){
+ctx.fillStyle="#202b20";
+ctx.fillRect(0,0,W,H);
+
+// السماء
+ctx.fillStyle="#263d50";
+ctx.fillRect(0,0,W,H/2);
+
+// الأرض
+ctx.fillStyle="#55513c";
+ctx.fillRect(0,H/2,W,H/2);
+
+// الأفق
+ctx.fillStyle="#777";
+ctx.fillRect(0,H/2-3,W,6);
+
+// شبكة الأرض
+ctx.strokeStyle="#77715b";
+ctx.lineWidth=1;
+for(let i=1;i<12;i++){
+let y=H/2+i*i*3;
+ctx.beginPath();
+ctx.moveTo(0,y);
+ctx.lineTo(W,y);
+ctx.stroke();
+}
+
+// رسم الأعداء
+let visible=enemies.map(e=>{
+let dx=e.x-player.x;
+let dy=e.y-player.y;
+let distance=Math.hypot(dx,dy);
+let angle=Math.atan2(dy,dx)-player.angle;
+angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+return {e,distance,angle};
+}).sort((a,b)=>b.distance-a.distance);
+
+for(let item of visible){
+let {e,distance,angle}=item;
+
+if(Math.abs(angle)>1.1)continue;
+
+let screenX=W/2+angle*W*0.75;
+let size=Math.min(H*0.8,H*0.8/distance*3);
+let y=H/2-size*0.5;
+
+ctx.fillStyle="#34251c";
+ctx.fillRect(screenX-size*.22,y,size*.44,size);
+
+ctx.fillStyle="#b78b66";
+ctx.beginPath();
+ctx.arc(screenX,y+size*.15,size*.17,0,Math.PI*2);
+ctx.fill();
+
+ctx.fillStyle="#9d1717";
+ctx.fillRect(screenX-size*.3,y+size*.3,size*.6,size*.45);
+
+ctx.fillStyle="#222";
+ctx.fillRect(screenX-size*.28,y+size*.75,size*.18,size*.25);
+ctx.fillRect(screenX+size*.1,y+size*.75,size*.18,size*.25);
+
+ctx.fillStyle="red";
+ctx.fillRect(screenX-size*.25,y-12,size*.5,5);
+ctx.fillStyle="#0f0";
+ctx.fillRect(screenX-size*.25,y-12,size*.25*e.health,5);
+}
+
+// رسم المسدس أمام اللاعب
+let gunX=W/2;
+let gunY=H-100;
+
+ctx.save();
+ctx.translate(gunX,gunY);
+
+ctx.fillStyle="#b58b66";
+ctx.fillRect(-35,15,70,95);
+
+ctx.fillStyle="#292929";
+ctx.fillRect(-27,-65,54,100);
+
+ctx.fillStyle="#111";
+ctx.fillRect(-21,-85,42,30);
+
+ctx.fillStyle="#555";
+ctx.fillRect(-15,-80,30,18);
+
+ctx.fillStyle="#181818";
+ctx.beginPath();
+ctx.moveTo(-27,20);
+ctx.lineTo(27,20);
+ctx.lineTo(20,100);
+ctx.lineTo(-20,100);
+ctx.closePath();
+ctx.fill();
+
+ctx.restore();
+
+// وميض الطلقة
+if(flash>0){
+ctx.fillStyle="rgba(255,200,40,.35)";
+ctx.fillRect(0,0,W,H);
+}
+
+// تأثير التصويب
+ctx.strokeStyle="white";
+ctx.lineWidth=2;
+ctx.beginPath();
+ctx.moveTo(W/2-12,H/2);
+ctx.lineTo(W/2-4,H/2);
+ctx.moveTo(W/2+4,H/2);
+ctx.lineTo(W/2+12,H/2);
+ctx.moveTo(W/2,H/2-12);
+ctx.lineTo(W/2,H/2-4);
+ctx.moveTo(W/2,H/2+4);
+ctx.lineTo(W/2,H/2+12);
+ctx.stroke();
+}
+
+function loop(){
+update();
+draw();
+requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
+```
